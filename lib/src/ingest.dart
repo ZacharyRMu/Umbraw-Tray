@@ -22,6 +22,7 @@ const defaultExtensions = {
   '.cr2', // Canon raw
   '.mp4', '.mov', '.avi', // video
   '.wav', // sound memo
+  '.arw', // Sony raw
 };
 
 class IngestError implements Exception {
