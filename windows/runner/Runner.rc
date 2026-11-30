@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.umbraw" "\0"
-            VALUE "FileDescription", "umbraw_tray" "\0"
+            VALUE "CompanyName", "Umbraw" "\0"
+            VALUE "FileDescription", "Umbraw Tray" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "umbraw_tray" "\0"
+            VALUE "InternalName", "UmbrayTray" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.umbraw. All rights reserved." "\0"
             VALUE "OriginalFilename", "umbraw_tray.exe" "\0"
-            VALUE "ProductName", "umbraw_tray" "\0"
+            VALUE "ProductName", "Umbraw Tray" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END
