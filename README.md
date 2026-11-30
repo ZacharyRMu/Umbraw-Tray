@@ -35,18 +35,33 @@ Pictures/EOS T7/
 - **Verifies every copy.** Each file is copied to a temporary `.part` file,
   checked against the original by SHA-1, and only then given its real name.
   An interrupted import never leaves a half-copied file that looks finished.
+  New files are fingerprinted while they copy, so the card is read only once.
 - **Never imports the same photo twice.** A ledger in your library records
   every file by its contents, so re-inserting a card only copies what's new.
+  The same photo appearing twice in one import is copied once.
+- **RAW only, or RAW + JPEG.** Shooting RAW+JPEG? Choose **RAW only** to skip
+  the JPEG half of each pair. JPEG-only shots are still imported.
 - **Never overwrites.** A different photo with a name that's already taken is
   saved as `IMG_0001_1.JPG`.
 - **Shows a preview of each file.** JPEGs and Canon raw files (`.CR2`) show the
   small preview the camera stores inside them, rotated the right way up.
 - **Preview before you commit.** **Preview** lists where every file would go
-  without copying anything.
+  without copying anything, including renames and duplicates, exactly as a
+  real import would handle them.
 - **Optionally clears the card.** Turn on *Delete from card after verified
   copy* and each original is removed only once its copy has been verified.
+  For files that were already imported, the library copy is re-checked first;
+  if it has changed or been damaged, the file is imported again before the
+  card copy is removed. Nothing inside your library folder is ever deleted.
+- **JPEGs in their own folder, if you like.** Turn on *Put JPEGs in a separate
+  folder* to file JPEGs into a second library, sorted the same way, while RAW
+  files and video stay in the main one.
+- **Can empty the card for you.** Turn on *Empty card after a clean import*
+  and, once every file has imported without a failure, the card's `DCIM`
+  folder is cleared, ready for the next shoot. Anything the app doesn't
+  recognise is left in place.
 
-Supported files: `.jpg` `.jpeg` `.cr2` `.mp4` `.mov` `.avi` `.wav`
+Supported files: `.jpg` `.jpeg` `.cr2` `.mp4` `.mov` `.avi` `.wav` `.arw`
 
 ---
 
@@ -134,9 +149,22 @@ running that platform.
    **Add folder…** to import from any folder instead.
 2. **Choose a destination** under **Destination**. This is your library's top
    folder; the app creates the `YYYY/MM` folders inside it. It remembers the
-   folder next time.
-3. **Click Preview** to see where everything would go, or **Import** to copy.
-4. Watch the table: each file shows a preview, its status (**copied**,
+   folder next time. A source can't be inside the destination, or the other
+   way round.
+
+   To keep JPEGs apart, tick **Put JPEGs in a separate folder** and choose a
+   second folder. JPEGs are sorted into `YYYY/MM` there, with their own
+   ledger; everything else goes to the main destination. Before copying, the
+   app checks both ledgers, so JPEGs already imported into the main library
+   (before you turned this on) aren't copied again. The folder is remembered
+   even while the option is off.
+3. **Pick RAW + JPEG or RAW only** under **RAW + JPEG pairs**. With **RAW
+   only**, a JPEG is skipped when a RAW file with the same name sits next to
+   it (`IMG_0412.JPG` beside `IMG_0412.CR2`). Videos, sound memos and
+   JPEG-only shots are always imported. The file count updates as you switch,
+   and the choice is remembered.
+4. **Click Preview** to see where everything would go, or **Import** to copy.
+5. Watch the table: each file shows a preview, its status (**copied**,
    **skipped** or **failed**) and where it went. **Stop** halts right away:
    a file that was mid-copy is discarded, and everything copied before it
    stays imported.
@@ -159,12 +187,34 @@ Good to know:
 - **Deleting a photo from the library** works the same way: it comes back if
   it's still on the card. Use *Delete from card after verified copy* if you
   don't want that.
-- **Re-checking a card still reads every file**, since that's how the
-  fingerprints are made. Nothing is copied twice, but a card full of video
-  takes a while to check.
+- **Re-checking a card still reads files already in the library**, since
+  that's how the fingerprints are made. Nothing is copied twice, but a card
+  full of already-imported video takes a while to check. New files are read
+  only once, while they copy.
+- **RAW only leaves JPEGs on the card.** JPEGs skipped by **RAW only** aren't
+  imported, so *Delete from card* never removes them. *Empty card after a
+  clean import* does, or format the card in the camera when you're done.
 
-The ledger format is shared with the `eos_ingest.py` script and the earlier
-EOS Ingest app, so a library made with either carries straight over.
+### Emptying the card
+
+With *Empty card after a clean import* on, an **Import** that finishes with no
+failures, and without **Stop** being pressed, clears the `DCIM` folder of each
+selected card. It removes:
+
+- every file imported in this run, or found already in a library (whose copy
+  is re-checked by SHA-1 first);
+- with **RAW only** on, the JPEGs skipped because they have a matching RAW;
+- camera housekeeping files (`.CTG`, `.THM`, `.LRV`) and macOS `._` files;
+- any folders left empty.
+
+Anything else, such as a file format the app doesn't import, is left on the
+card and counted in the status line, so nothing is deleted without being
+imported first. If any file fails, or you stop the import, nothing is emptied
+and the status line says why. It only applies to detected cards, never to
+folders added with **Add folder…**, and never to **Preview**.
+
+You can turn on *Delete from card after verified copy* as well; files are then
+removed one by one as they're verified, and the rest is cleared at the end.
 
 ---
 
@@ -187,8 +237,28 @@ EOS Ingest app, so a library made with either carries straight over.
 On macOS and Linux, any mounted drive with a `DCIM` folder at its root counts.
 Untick it in the sidebar.
 
+**"This source is inside a destination."**
+One of your sources is a folder within your library (or your JPEG folder).
+Importing from it would match every file against itself, so the app refuses.
+Remove that source, or choose a different destination.
+
+**"Card not emptied: …"**
+*Empty card after a clean import* is on, but the import wasn't clean: a file
+failed, or you pressed **Stop**. Nothing was cleared. Fix the cause (the
+table shows which files failed) and import again; files already copied are
+skipped, and the card is emptied once everything succeeds.
+
+**"N unrecognised files left on card".**
+The card was emptied, but some files weren't ones the app imports, so they
+were kept. Look in the card's `DCIM` folder to see what they are.
+
+**"Source read differently twice; check the card."**
+The same file gave different data on two reads, which usually means a failing
+card or reader. That file isn't imported; try another reader and copy
+anything important off the card as soon as you can.
+
 **"Can't find this folder. Is its drive connected?"**
-Your destination is on a drive that isn't plugged in, or the folder was moved.
+Your destination (or JPEG folder) is on a drive that isn't plugged in, or the folder was moved.
 Reconnect it or choose a new destination.
 
 **Some files say "date from file timestamp".**

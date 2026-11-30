@@ -54,12 +54,17 @@ class _TrayPageState extends State<TrayPage> {
   final Set<String> _unticked = {};
   final List<String> _folders = [];
   final Map<String, SourceStats?> _stats = {};
+
+  /// Bumped whenever [_stats] is thrown away, so counts started under the
+  /// old settings don't land after the reset.
+  int _statsGen = 0;
   Timer? _poll;
   bool _scanBusy = false;
 
   // Destination and options
   AppSettings _settings = const AppSettings();
   bool _destMissing = false;
+  bool _jpegDestMissing = false;
 
   // Run state
   bool _running = false;
@@ -111,24 +116,38 @@ class _TrayPageState extends State<TrayPage> {
     return SourceStats(files, bytes);
   }
 
+  /// The JPEG folder still needs choosing (or finding) before an import.
+  bool get _jpegDestNeeded =>
+      _settings.separateJpegs &&
+      (_settings.jpegDestination == null || _jpegDestMissing);
+
   bool get _canStart =>
       !_running &&
       _selected.isNotEmpty &&
       _settings.destination != null &&
-      !_destMissing;
+      !_destMissing &&
+      !_jpegDestNeeded;
 
   Future<void> _loadSettings() async {
     final loaded = await loadSettings();
     if (!mounted) return;
+    final recount = loaded.rawOnly != _settings.rawOnly;
     setState(() => _settings = loaded);
+    if (recount) _resetStats();
     await _checkDestination();
   }
 
   Future<void> _checkDestination() async {
-    final dest = _settings.destination;
-    final missing = dest != null && !await Directory(dest).exists();
-    if (mounted && missing != _destMissing) {
-      setState(() => _destMissing = missing);
+    Future<bool> gone(String? path) async =>
+        path != null && !await Directory(path).exists();
+    final missing = await gone(_settings.destination);
+    final jpegMissing = await gone(_settings.jpegDestination);
+    if (mounted &&
+        (missing != _destMissing || jpegMissing != _jpegDestMissing)) {
+      setState(() {
+        _destMissing = missing;
+        _jpegDestMissing = jpegMissing;
+      });
     }
   }
 
@@ -153,15 +172,29 @@ class _TrayPageState extends State<TrayPage> {
 
   /// Count files and bytes for any source not measured yet.
   void _measureMissing() {
+    final gen = _statsGen;
     for (final source in _allSources) {
       if (_stats.containsKey(source.path)) continue;
       _stats[source.path] = null;
-      measureSource(source.path).then((stats) {
-        if (mounted) setState(() => _stats[source.path] = stats);
+      measureSource(source.path, rawOnly: _settings.rawOnly).then((stats) {
+        if (mounted && gen == _statsGen) {
+          setState(() => _stats[source.path] = stats);
+        }
       }, onError: (Object _) {
-        if (mounted) setState(() => _stats.remove(source.path));
+        if (mounted && gen == _statsGen) {
+          setState(() => _stats.remove(source.path));
+        }
       });
     }
+  }
+
+  /// Forget all counts and measure every source again.
+  void _resetStats() {
+    setState(() {
+      _statsGen++;
+      _stats.clear();
+    });
+    _measureMissing();
   }
 
   // ---- Actions ------------------------------------------------------------
@@ -179,6 +212,31 @@ class _TrayPageState extends State<TrayPage> {
       _error = null;
     });
     await saveSettings(_settings);
+  }
+
+  Future<void> _pickJpegDestination() async {
+    final current = _settings.jpegDestination;
+    final picked = await getDirectoryPath(
+      initialDirectory: (current != null && !_jpegDestMissing) ? current : null,
+      confirmButtonText: 'Use for JPEGs',
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _settings = _settings.withJpegDestination(picked);
+      _jpegDestMissing = false;
+      _error = null;
+    });
+    await saveSettings(_settings);
+  }
+
+  void _setSeparateJpegs(bool value) {
+    setState(() => _settings = _settings.withSeparateJpegs(value));
+    saveSettings(_settings);
+  }
+
+  void _setWipeCard(bool value) {
+    setState(() => _settings = _settings.withWipeCard(value));
+    saveSettings(_settings);
   }
 
   Future<void> _addFolder() async {
@@ -199,21 +257,62 @@ class _TrayPageState extends State<TrayPage> {
     saveSettings(_settings);
   }
 
+  void _setRawOnly(bool value) {
+    if (value == _settings.rawOnly) return;
+    setState(() => _settings = _settings.withRawOnly(value));
+    saveSettings(_settings);
+    _resetStats(); // file counts change with the filter
+  }
+
   Future<void> _start({required bool preview}) async {
     final dest = _settings.destination;
     if (dest == null) return;
     final move = _settings.deleteAfterImport && !preview;
+    final selected = _selected;
+    final wipeAfter = (_settings.wipeCard && !preview)
+        ? [
+            for (final c in _cards)
+              if (selected.contains(c.dcim)) c.dcim,
+          ]
+        : const <String>[];
+    final wipe = wipeAfter.isNotEmpty;
 
-    if (move) {
+    if (move || wipe) {
+      final String title;
+      final String body;
+      if (wipe) {
+        final cards = wipeAfter.length == 1 ? 'the card' : 'the cards';
+        final removed = _settings.rawOnly
+            ? 'every imported file, the JPEGs skipped by RAW only, and camera '
+                'housekeeping files are deleted.'
+            : 'every imported file and camera housekeeping files are deleted.';
+        title = 'Empty $cards after import?';
+        body = [
+          "If every file imports without a failure, and you don't press "
+              "Stop, the DCIM folder on $cards is emptied afterwards: "
+              '$removed',
+          "Files the app doesn't recognise are left on the card. "
+              'If anything fails, nothing is emptied.',
+          if (move)
+            'Delete from card is also on, so each file is removed as soon '
+                'as its copy is verified.',
+        ].join('\n\n');
+      } else {
+        title = 'Delete from card after import?';
+        body = [
+          'Each file is removed from the card only after its copy has been '
+              'verified by checksum. Files already in your library are '
+              'removed from the card too.',
+          if (_settings.rawOnly)
+            'RAW only is on, so JPEGs that have a matching RAW are not '
+                'imported and stay on the card.',
+        ].join('\n\n');
+      }
       final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('Delete from card after import?'),
-          content: const Text(
-            'Each file is removed from the card only after its copy has been '
-            'verified by checksum. Files already in your library are removed '
-            'from the card too.',
-          ),
+          title: Text(title),
+          content: Text(body),
           actions: [
             OutlinedButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -221,7 +320,7 @@ class _TrayPageState extends State<TrayPage> {
             ),
             FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Import and delete'),
+              child: Text(wipe ? 'Import and empty' : 'Import and delete'),
             ),
           ],
         ),
@@ -245,9 +344,12 @@ class _TrayPageState extends State<TrayPage> {
 
     try {
       final summary = await runIngest(
-        sources: _selected,
+        sources: selected,
         destRoot: dest,
+        jpegRoot: _settings.activeJpegDestination,
+        rawOnly: _settings.rawOnly,
         move: move,
+        wipeAfter: wipeAfter,
         dryRun: preview,
         cancel: token,
         onProgress: (progress) {
@@ -269,7 +371,10 @@ class _TrayPageState extends State<TrayPage> {
           _running = false;
           _cancel = null;
           // Files may have been removed from the card: count again.
-          if (move) _stats.clear();
+          if (move || wipe) {
+            _statsGen++;
+            _stats.clear();
+          }
         });
         _measureMissing();
       }
@@ -386,44 +491,79 @@ class _TrayPageState extends State<TrayPage> {
         ),
         Text('DESTINATION', style: labelStyle()),
         const SizedBox(height: 14),
-        Row(
-          children: [
-            Expanded(
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
-                decoration: BoxDecoration(
-                  color: Tone.surface,
-                  borderRadius: BorderRadius.circular(8),
-                  border: _destMissing ? Border.all(color: Tone.bad) : null,
-                ),
-                child: Tooltip(
-                  message: dest ?? '',
-                  child: Text(
-                    dest == null ? 'Not chosen' : _shortPath(dest),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: mono(color: dest == null ? Tone.muted : Tone.text),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            TextButton(
-              onPressed: _running ? null : _pickDestination,
-              child: Text(dest == null ? 'Choose…' : 'Change…'),
-            ),
-          ],
+        _folderRow(
+          path: dest,
+          missing: _destMissing,
+          onPick: _pickDestination,
         ),
         const SizedBox(height: 8),
-        Text(
+        _hint(
           _destMissing
               ? "Can't find this folder. Is its drive connected?"
               : 'Sorted into YYYY/MM by capture date',
-          style: Theme.of(context)
-              .textTheme
-              .bodySmall
-              ?.copyWith(color: _destMissing ? Tone.bad : Tone.muted),
+          bad: _destMissing,
+        ),
+        const SizedBox(height: 10),
+        _CheckRow(
+          label: 'Put JPEGs in a separate folder',
+          value: _settings.separateJpegs,
+          onChanged: _running ? null : _setSeparateJpegs,
+        ),
+        if (_settings.separateJpegs) ...[
+          const SizedBox(height: 8),
+          _folderRow(
+            path: _settings.jpegDestination,
+            missing: _jpegDestMissing,
+            onPick: _pickJpegDestination,
+          ),
+          const SizedBox(height: 8),
+          _hint(
+            _jpegDestMissing
+                ? "Can't find this folder. Is its drive connected?"
+                : _settings.jpegDestination == null
+                    ? 'Choose where JPEGs go'
+                    : 'JPEGs sorted into YYYY/MM here, with their own ledger',
+            bad: _jpegDestMissing,
+          ),
+        ],
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 20),
+          child: Divider(height: 1, thickness: 1),
+        ),
+        Text('RAW + JPEG PAIRS', style: labelStyle()),
+        const SizedBox(height: 14),
+        SizedBox(
+          width: double.infinity,
+          child: SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: false, label: Text('RAW + JPEG')),
+              ButtonSegment(value: true, label: Text('RAW only')),
+            ],
+            selected: {_settings.rawOnly},
+            showSelectedIcon: false,
+            onSelectionChanged:
+                _running ? null : (picked) => _setRawOnly(picked.first),
+            style: SegmentedButton.styleFrom(
+              foregroundColor: Tone.text,
+              selectedForegroundColor: Tone.bg,
+              selectedBackgroundColor: Tone.accent,
+              disabledForegroundColor: Tone.muted,
+              side: const BorderSide(color: Tone.outline),
+              minimumSize: const Size(0, 44),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8)),
+              textStyle:
+                  const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          _settings.rawOnly
+              ? 'JPEGs with a matching RAW are skipped. JPEG-only shots '
+                  'are still imported.'
+              : 'Both files of each pair are imported.',
+          style: Theme.of(context).textTheme.bodySmall,
         ),
         const SizedBox(height: 18),
         _CheckRow(
@@ -431,9 +571,64 @@ class _TrayPageState extends State<TrayPage> {
           value: _settings.deleteAfterImport,
           onChanged: _running ? null : _setDeleteAfterImport,
         ),
+        _CheckRow(
+          label: 'Empty card after a clean import',
+          value: _settings.wipeCard,
+          onChanged: _running ? null : _setWipeCard,
+        ),
+        if (_settings.wipeCard)
+          Padding(
+            padding: const EdgeInsets.only(left: 44, top: 2),
+            child: _hint('Only when nothing failed. Files the app doesn\'t '
+                'recognise stay on the card.'),
+          ),
       ],
     );
   }
+
+  /// A folder path box with a Choose…/Change… button.
+  Widget _folderRow({
+    required String? path,
+    required bool missing,
+    required VoidCallback onPick,
+  }) {
+    return Row(
+      children: [
+        Expanded(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+            decoration: BoxDecoration(
+              color: Tone.surface,
+              borderRadius: BorderRadius.circular(8),
+              border: missing ? Border.all(color: Tone.bad) : null,
+            ),
+            child: Tooltip(
+              message: path ?? '',
+              child: Text(
+                path == null ? 'Not chosen' : _shortPath(path),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: mono(color: path == null ? Tone.muted : Tone.text),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        TextButton(
+          onPressed: _running ? null : onPick,
+          child: Text(path == null ? 'Choose…' : 'Change…'),
+        ),
+      ],
+    );
+  }
+
+  Widget _hint(String text, {bool bad = false}) => Text(
+        text,
+        style: Theme.of(context)
+            .textTheme
+            .bodySmall
+            ?.copyWith(color: bad ? Tone.bad : Tone.muted),
+      );
 
   Widget _buildMain() {
     return Padding(
@@ -476,6 +671,7 @@ class _TrayPageState extends State<TrayPage> {
       }
       final current = pr.current;
       if (current == null) return 'Finishing…';
+      if (current == wipingLabel) return wipingLabel;
       if (_preview) return 'Checking $current';
       return 'Copying $current';
     }
@@ -486,11 +682,13 @@ class _TrayPageState extends State<TrayPage> {
         if (s.dryRun) 'Preview only, nothing was copied',
         if (s.fallbackDates > 0)
           '${s.fallbackDates} dated from file timestamp',
+        if (s.wipeNote != null) s.wipeNote!,
       ];
       return notes.isEmpty ? 'Finished' : notes.join(' · ');
     }
     if (_selected.isEmpty) return 'Insert a card or add a folder to begin';
     if (_settings.destination == null) return 'Choose a destination folder';
+    if (_jpegDestNeeded) return 'Choose a folder for JPEGs';
     return 'Ready to import';
   }
 

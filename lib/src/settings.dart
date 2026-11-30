@@ -7,29 +7,85 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 class AppSettings {
-  const AppSettings({this.destination, this.deleteAfterImport = false});
+  const AppSettings({
+    this.destination,
+    this.deleteAfterImport = false,
+    this.rawOnly = false,
+    this.separateJpegs = false,
+    this.jpegDestination,
+    this.wipeCard = false,
+  });
 
   final String? destination;
   final bool deleteAfterImport;
 
-  AppSettings withDestination(String? value) =>
-      AppSettings(destination: value, deleteAfterImport: deleteAfterImport);
+  /// Skip the JPEG half of RAW+JPEG pairs.
+  final bool rawOnly;
+
+  /// File JPEGs into [jpegDestination] instead of [destination].
+  final bool separateJpegs;
+
+  /// Remembered even while [separateJpegs] is off.
+  final String? jpegDestination;
+
+  /// Empty the card's DCIM folder after a clean import.
+  final bool wipeCard;
+
+  /// The JPEG folder to use for an import, or null for "same as destination".
+  String? get activeJpegDestination => separateJpegs ? jpegDestination : null;
+
+  AppSettings _copy({
+    String? Function()? destination,
+    bool? deleteAfterImport,
+    bool? rawOnly,
+    bool? separateJpegs,
+    String? Function()? jpegDestination,
+    bool? wipeCard,
+  }) =>
+      AppSettings(
+        destination: destination != null ? destination() : this.destination,
+        deleteAfterImport: deleteAfterImport ?? this.deleteAfterImport,
+        rawOnly: rawOnly ?? this.rawOnly,
+        separateJpegs: separateJpegs ?? this.separateJpegs,
+        jpegDestination:
+            jpegDestination != null ? jpegDestination() : this.jpegDestination,
+        wipeCard: wipeCard ?? this.wipeCard,
+      );
+
+  AppSettings withDestination(String? value) => _copy(destination: () => value);
 
   AppSettings withDeleteAfterImport(bool value) =>
-      AppSettings(destination: destination, deleteAfterImport: value);
+      _copy(deleteAfterImport: value);
+
+  AppSettings withRawOnly(bool value) => _copy(rawOnly: value);
+
+  AppSettings withSeparateJpegs(bool value) => _copy(separateJpegs: value);
+
+  AppSettings withJpegDestination(String? value) =>
+      _copy(jpegDestination: () => value);
+
+  AppSettings withWipeCard(bool value) => _copy(wipeCard: value);
 
   Map<String, Object?> toJson() => {
         'destination': destination,
         'deleteAfterImport': deleteAfterImport,
+        'rawOnly': rawOnly,
+        'separateJpegs': separateJpegs,
+        'jpegDestination': jpegDestination,
+        'wipeCard': wipeCard,
       };
 
   factory AppSettings.fromJson(Object? json) {
     if (json is! Map) return const AppSettings();
-    final dest = json['destination'];
-    final delete = json['deleteAfterImport'];
+    String? path(Object? v) => v is String && v.isNotEmpty ? v : null;
+    bool flag(Object? v) => v is bool && v;
     return AppSettings(
-      destination: dest is String && dest.isNotEmpty ? dest : null,
-      deleteAfterImport: delete is bool && delete,
+      destination: path(json['destination']),
+      deleteAfterImport: flag(json['deleteAfterImport']),
+      rawOnly: flag(json['rawOnly']),
+      separateJpegs: flag(json['separateJpegs']),
+      jpegDestination: path(json['jpegDestination']),
+      wipeCard: flag(json['wipeCard']),
     );
   }
 }
