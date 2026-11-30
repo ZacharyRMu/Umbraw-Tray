@@ -790,7 +790,7 @@ class _Header extends StatelessWidget {
       child: Row(
         children: [
           Image.asset(
-            'assets/icon/umbraw-mark.png',
+            'assets/icon/umbraw-mark.svg',
             width: 24,
             height: 24,
             filterQuality: FilterQuality.medium,

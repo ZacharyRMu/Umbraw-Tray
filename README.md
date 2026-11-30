@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/icon/umbraw.png" width="128" height="128" alt="Umbraw Tray icon">
+</p>
+
 # Umbraw Tray
 
 **Get photos off the card and into the dark, safely.**
@@ -116,6 +120,17 @@ show "Umbraw Tray" instead, edit the following file for your platform:
 - **Windows:** `windows/runner/main.cpp`: change `L"umbraw_tray"` to `L"Umbraw Tray"`.
 - **macOS:** `macos/Runner/Configs/AppInfo.xcconfig`: set `PRODUCT_NAME = Umbraw Tray`.
 - **Linux:** `linux/runner/my_application.cc`: change both `"umbraw_tray"` titles to `"Umbraw Tray"`.
+
+**Optional: use the Umbraw icon.** Flutter starts with its own logo as the app
+icon. To swap in Umbraw's (Windows and macOS), run:
+
+```sh
+dart run flutter_launcher_icons
+```
+
+This builds every icon size from `assets/icon/umbraw.png`. Run it again if you
+change that image. On Linux the icon comes from your desktop's `.desktop`
+file; point its `Icon=` line at `assets/icon/umbraw.png`.
 
 ### 4. Run it
 
@@ -298,6 +313,7 @@ lib/
     └── theme.dart          Colors, fonts and button styles
 test/                       Unit and widget tests
 assets/fonts/               Inter, the interface font
+assets/icon/                The app icon (umbraw.svg/.png) and header mark
 macos/Runner/*.entitlements Turns off the App Sandbox so cards are visible
 ```
 
