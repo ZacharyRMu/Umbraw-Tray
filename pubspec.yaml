@@ -1,7 +1,7 @@
 name: umbraw_tray
 description: Umbraw Tray - copy photos and video off a camera card into a YYYY/MM library.
 publish_to: none
-version: 1.1.0+2
+version: 1.2.0+3
 
 environment:
   sdk: ^3.5.0
@@ -18,9 +18,22 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^5.0.0
+  flutter_launcher_icons: ^0.14.0
+
+# App icon for Windows and macOS: run `dart run flutter_launcher_icons`
+# after changing assets/icon/umbraw.png.
+flutter_launcher_icons:
+  image_path: assets/icon/umbraw.png
+  windows:
+    generate: true
+    icon_size: 256
+  macos:
+    generate: true
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/icon/umbraw-mark.png
   fonts:
     - family: Inter
       fonts:

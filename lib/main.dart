@@ -789,7 +789,15 @@ class _Header extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
       child: Row(
         children: [
-          const Icon(Icons.camera_outlined, color: Tone.accent, size: 22),
+          Image.asset(
+            'assets/icon/umbraw-mark.png',
+            width: 24,
+            height: 24,
+            filterQuality: FilterQuality.medium,
+            // Keeps the header intact if the asset isn't bundled yet.
+            errorBuilder: (_, __, ___) =>
+                const Icon(Icons.camera_outlined, color: Tone.accent, size: 22),
+          ),
           const SizedBox(width: 12),
           const Text(
             appName,
