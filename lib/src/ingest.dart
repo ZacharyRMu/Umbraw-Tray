@@ -23,6 +23,7 @@ const defaultExtensions = {
   '.mp4', '.mov', '.avi', // video
   '.wav', // sound memo
   '.arw', // Sony raw
+  '.raf', // Fujifilm Raw
 };
 
 const rawExtensions = {'.cr2', '.arw'};

@@ -65,7 +65,7 @@ Pictures/EOS T7/
   folder is cleared, ready for the next shoot. Anything the app doesn't
   recognise is left in place.
 
-Supported files: `.jpg` `.jpeg` `.cr2` `.mp4` `.mov` `.avi` `.wav` `.arw`
+Supported files: `.jpg` `.jpeg` `.cr2` `.mp4` `.mov` `.avi` `.wav` `.arw` `.raf`
 
 ---
 
