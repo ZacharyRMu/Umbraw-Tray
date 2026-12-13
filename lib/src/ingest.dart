@@ -16,17 +16,18 @@ import 'exif.dart';
 
 const ledgerName = '_ingest-ledger.json';
 
-/// Everything a T7 can write, plus a couple of neighbours.
+/// Everything a T7 can write, plus Sony and Fujifilm raw.
 const defaultExtensions = {
   '.jpg', '.jpeg', // JPEG stills
   '.cr2', // Canon raw
   '.mp4', '.mov', '.avi', // video
   '.wav', // sound memo
   '.arw', // Sony raw
-  '.raf', // Fujifilm Raw
+  '.raf', // Fujifilm raw
 };
 
-const rawExtensions = {'.cr2', '.arw'};
+/// Raw formats: these win over a same-named JPEG under "RAW only".
+const rawExtensions = {'.cr2', '.arw', '.raf'};
 
 /// [IngestProgress.current] while cards are being emptied after an import.
 const wipingLabel = 'Emptying card…';

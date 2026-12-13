@@ -1,4 +1,5 @@
-// Minimal EXIF reader for JPEG (APP1) and TIFF-based raw files (CR2).
+// Minimal EXIF reader for JPEG (APP1), TIFF-based raw files (CR2, ARW) and
+// Fujifilm RAF, whose EXIF lives in a full JPEG embedded near the start.
 //
 // Reads just what the app needs: the capture date, the small preview JPEG
 // the camera embeds (IFD1, about 160x120), and the orientation so portrait
@@ -122,6 +123,16 @@ class _Meta {
   int? thumbLength;
 }
 
+const _rafMagic = 'FUJIFILMCCD-RAW';
+
+bool _startsWith(Uint8List h, String ascii) {
+  if (h.length < ascii.length) return false;
+  for (var i = 0; i < ascii.length; i++) {
+    if (h[i] != ascii.codeUnitAt(i)) return false;
+  }
+  return true;
+}
+
 _Tiff? _locateTiff(Uint8List h) {
   // JPEG: walk marker segments looking for APP1 "Exif\0\0".
   if (h.length >= 2 && h[0] == 0xFF && h[1] == 0xD8) {
@@ -150,6 +161,18 @@ _Tiff? _locateTiff(Uint8List h) {
       i += 2 + segLen;
     }
     return null;
+  }
+
+  // Fujifilm RAF: a big-endian header starting "FUJIFILMCCD-RAW", with the
+  // offset of an embedded JPEG (which carries the EXIF and its thumbnail) at
+  // byte 84. Parse that JPEG, then shift its position back into file terms so
+  // thumbnail offsets still point at the right bytes.
+  if (h.length >= 92 && _startsWith(h, _rafMagic)) {
+    final jpegAt = ByteData.sublistView(h).getUint32(84, Endian.big);
+    if (jpegAt < 92 || jpegAt >= h.length) return null;
+    final inner = _locateTiff(Uint8List.sublistView(h, jpegAt));
+    if (inner == null) return null;
+    return _Tiff(jpegAt + inner.start, inner.bytes);
   }
 
   // CR2 and plain TIFF are already TIFF containers.
